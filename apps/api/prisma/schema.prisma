@@ -1,0 +1,205 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum KycStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum TransactionType {
+  DEPOSIT
+  WITHDRAW
+  PROFIT
+  BONUS
+  REFERRAL
+}
+
+enum TxStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  COMPLETED
+}
+
+enum InvestmentStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+model User {
+  id                 String           @id @default(cuid())
+  email              String           @unique
+  passwordHash       String
+  fullName           String
+  role               UserRole         @default(USER)
+  emailVerifiedAt    DateTime?
+  kycStatus          KycStatus        @default(PENDING)
+  referredById       String?
+  referralCode       String           @unique
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  referredBy         User?            @relation("UserReferrals", fields: [referredById], references: [id])
+  referrals          User[]           @relation("UserReferrals")
+  wallet             Wallet?
+  transactions       Transaction[]
+  deposits           Deposit[]
+  withdrawals        Withdrawal[]
+  investments        Investment[]
+  dailyCheckIns      DailyCheckIn[]
+  spinRewards        SpinReward[]
+  taskCompletions    TaskCompletion[]
+  referralEarnings   ReferralEarning[]
+}
+
+model Wallet {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  balance       Decimal  @default(0) @db.Decimal(18, 2)
+  bonusBalance  Decimal  @default(0) @db.Decimal(18, 2)
+  totalProfit   Decimal  @default(0) @db.Decimal(18, 2)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user          User     @relation(fields: [userId], references: [id])
+}
+
+model InvestmentPackage {
+  id                 String   @id @default(cuid())
+  name               String   @unique
+  minAmount          Decimal  @db.Decimal(18, 2)
+  maxAmount          Decimal  @db.Decimal(18, 2)
+  dailyProfitPercent Decimal  @db.Decimal(5, 2)
+  durationDays       Int
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  investments        Investment[]
+}
+
+model Investment {
+  id              String           @id @default(cuid())
+  userId          String
+  packageId       String
+  amount          Decimal          @db.Decimal(18, 2)
+  earned          Decimal          @default(0) @db.Decimal(18, 2)
+  distributedDays Int              @default(0)
+  nextProfitAt    DateTime
+  status          InvestmentStatus @default(ACTIVE)
+  startedAt       DateTime         @default(now())
+  endsAt          DateTime
+
+  user            User             @relation(fields: [userId], references: [id])
+  package         InvestmentPackage @relation(fields: [packageId], references: [id])
+}
+
+model Deposit {
+  id              String   @id @default(cuid())
+  userId          String
+  amount          Decimal  @db.Decimal(18, 2)
+  method          String
+  proofUrl        String?
+  status          TxStatus @default(PENDING)
+  adminNote       String?
+  createdAt       DateTime @default(now())
+  approvedAt      DateTime?
+
+  user            User     @relation(fields: [userId], references: [id])
+}
+
+model Withdrawal {
+  id              String   @id @default(cuid())
+  userId          String
+  amount          Decimal  @db.Decimal(18, 2)
+  destination     String
+  status          TxStatus @default(PENDING)
+  adminNote       String?
+  createdAt       DateTime @default(now())
+  approvedAt      DateTime?
+
+  user            User     @relation(fields: [userId], references: [id])
+}
+
+model Transaction {
+  id              String          @id @default(cuid())
+  userId          String
+  type            TransactionType
+  amount          Decimal         @db.Decimal(18, 2)
+  status          TxStatus        @default(COMPLETED)
+  meta            Json?
+  createdAt       DateTime        @default(now())
+
+  user            User            @relation(fields: [userId], references: [id])
+}
+
+model DailyCheckIn {
+  id              String   @id @default(cuid())
+  userId          String
+  checkInDate     DateTime
+  streakCount     Int
+  rewardAmount    Decimal  @db.Decimal(18, 2)
+  createdAt       DateTime @default(now())
+
+  user            User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, checkInDate])
+}
+
+model SpinReward {
+  id              String   @id @default(cuid())
+  userId          String
+  spinDate        DateTime
+  rewardType      String
+  rewardAmount    Decimal  @db.Decimal(18, 2)
+  createdAt       DateTime @default(now())
+
+  user            User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, spinDate])
+}
+
+model Task {
+  id              String   @id @default(cuid())
+  title           String
+  key             String   @unique
+  rewardAmount    Decimal  @db.Decimal(18, 2)
+  isActive        Boolean  @default(true)
+}
+
+model TaskCompletion {
+  id              String   @id @default(cuid())
+  userId          String
+  taskId          String
+  completionDate  DateTime
+  rewardGranted   Boolean  @default(false)
+
+  user            User     @relation(fields: [userId], references: [id])
+  task            Task     @relation(fields: [taskId], references: [id])
+
+  @@unique([userId, taskId, completionDate])
+}
+
+model ReferralEarning {
+  id               String   @id @default(cuid())
+  userId           String
+  fromUserId       String
+  level            Int
+  amount           Decimal  @db.Decimal(18, 2)
+  createdAt        DateTime @default(now())
+
+  user             User     @relation(fields: [userId], references: [id])
+}
